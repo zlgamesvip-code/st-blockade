@@ -1,0 +1,1527 @@
+-- ZL HUB — ПОЛНЫЙ СКРИПТ (ВСЕ ВКЛАДКИ НАПОЛНЕНЫ) [ИСПРАВЛЕНО]
+-- ============================================================
+
+-- ===== БЛОК 1: СЕРВИСЫ И ПЕРЕМЕННЫЕ =====
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local HttpService = game:GetService("HttpService")
+
+local HELI_POS = Vector3.new(47, 6, -37)
+local BUY_BUTTON_X, BUY_BUTTON_Y = 490 / 1920, 460 / 1080
+-- ============================================================
+
+local isEnabled = false
+local isBusy = false
+local espEnabled = false
+local targetEnabled = false
+local autoM1Enabled = false
+
+local CoreGui = game:GetService("CoreGui")
+local oldGui = CoreGui:FindFirstChild("ZL_HUB")
+if oldGui then oldGui:Destroy() end
+
+local COLOR_NEON_GREEN = Color3.fromRGB(0, 255, 100)
+local COLOR_TEXT = Color3.fromRGB(200, 255, 200)
+local COLOR_RED = Color3.fromRGB(255, 50, 50)
+local COLOR_DARK = Color3.fromRGB(20, 40, 20)
+local COLOR_BLUE = Color3.fromRGB(0, 150, 255)
+local COLOR_CYAN = Color3.fromRGB(0, 255, 255)
+local COLOR_ORANGE = Color3.fromRGB(255, 140, 0)
+local COLOR_ORANGE_DARK = Color3.fromRGB(200, 80, 0)
+local COLOR_UPDATE_TEXT = Color3.fromRGB(0, 0, 0)
+
+local currentTheme = "Standard"
+local snowObjects = {}
+local christmasMusic = nil
+local decorObjects = {}
+
+local musicEnabled = true
+local snowEnabled = true
+local fogEnabled = true
+local decorEnabled = true
+
+local origFogEnd = Lighting.FogEnd
+local origFogStart = Lighting.FogStart
+local origFogColor = Lighting.FogColor
+local origAmbient = Lighting.Ambient
+
+local SAVE_FOLDER = "ZL_HUB_Saves"
+local hasFileAPI = (writefile ~= nil and readfile ~= nil and isfolder ~= nil and makefolder ~= nil and delfile ~= nil)
+
+local targetGameMode = "normal"
+local autoModeEnabled = false
+local autoReadyEnabled = false
+local lastModeClick = 0
+local lastReadyClick = 0
+local modeChosenForRound = false
+local wasInLobby = false
+
+local MODE_MAP = {
+    normal = "Normal", hard = "Hard", veryhard = "VeryHard", insane = "Insane",
+    nightmare = "Nightmare", bossrush = "BossRush", thunderstorm = "ThunderStorm",
+    zombie = "Zombie", zombie2 = "ZombieV2", christmas = "Christmas", hell = "Hell",
+    darkdimension = "DarkDimension", astro = "Astro", astrov2 = "AstroV2",
+    battlearmor1 = "BattleArmorAct1", soundwave = "Soundwave", halloween = "Halloween"
+}
+
+local MODE_LABELS = {
+    normal = "Normal", hard = "Hard", veryhard = "VeryHard (Extreme)", insane = "Insane",
+    nightmare = "Nightmare", bossrush = "BossRush", thunderstorm = "ThunderStorm",
+    zombie = "Zombie Act 1", zombie2 = "Zombie Act 2 (ZombieV2)", christmas = "Christmas",
+    hell = "Hell", darkdimension = "DarkDimension", astro = "Astro Holdout",
+    astrov2 = "Astro Invasion", battlearmor1 = "BattleArmorAct1", soundwave = "Soundwave",
+    halloween = "Halloween"
+}
+
+-- ===== БЛОК 2: ЗВУКИ =====
+local function playSound(id, vol, pitch)
+    local s = Instance.new("Sound")
+    s.SoundId = id; s.Volume = vol or 0.5; s.PlaybackSpeed = pitch or 1
+    SoundService:PlayLocalSound(s)
+    task.delay(1, function() if s then s:Destroy() end end)
+end
+local function playClick() playSound("rbxassetid://12221967", 0.4, 1) end
+local function playToggle(state)
+    if state then playSound("rbxassetid://12221967", 0.5, 1.2)
+    else playSound("rbxassetid://12221967", 0.5, 0.8) end
+end
+
+-- ===== БЛОК 3: SCREENGUI И РАМКИ =====
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "ZL_HUB"; screenGui.ResetOnSpawn = false; screenGui.IgnoreGuiInset = true
+local okCore = pcall(function() screenGui.Parent = CoreGui end)
+if not okCore and typeof(gethui) == "function" then
+    local okHui, hui = pcall(gethui)
+    if okHui and hui then
+        local old = hui:FindFirstChild("ZL_HUB"); if old then old:Destroy() end
+        screenGui.Parent = hui
+    end
+end
+
+local borderFrames = {}
+local function createBorder(posX, posY, sizeX, sizeY, rot)
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(sizeX, 0, sizeY, 0); f.Position = UDim2.new(posX, 0, posY, 0)
+    f.BackgroundColor3 = COLOR_NEON_GREEN; f.BorderSizePixel = 0; f.Parent = screenGui
+    local g = Instance.new("UIGradient")
+    g.Color = ColorSequence.new{ColorSequenceKeypoint.new(0, COLOR_NEON_GREEN), ColorSequenceKeypoint.new(1, Color3.new(0,0,0))}
+    g.Transparency = NumberSequence.new{NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.8, 0.7), NumberSequenceKeypoint.new(1, 0.2)}
+    g.Rotation = rot; g.Parent = f; f.BackgroundTransparency = 1
+    table.insert(borderFrames, f); return f
+end
+createBorder(0, 0, 1, 0, 90).Size = UDim2.new(1, 0, 0, 5)
+createBorder(0, 1, 1, 0, 270).AnchorPoint = Vector2.new(0, 1)
+createBorder(0, 0, 0, 1, 0).Size = UDim2.new(0, 5, 1, 0)
+createBorder(1, 0, 0, 1, 180).AnchorPoint = Vector2.new(1, 0)
+
+-- ===== БЛОК 4: УВЕДОМЛЕНИЯ =====
+local notifyContainer = Instance.new("Frame")
+notifyContainer.Size = UDim2.new(0, 300, 0, 200); notifyContainer.Position = UDim2.new(1, -320, 0, 20)
+notifyContainer.BackgroundTransparency = 1; notifyContainer.Parent = screenGui
+local uiListLayout = Instance.new("UIListLayout")
+uiListLayout.Padding = UDim.new(0, 10); uiListLayout.SortOrder = Enum.SortOrder.LayoutOrder; uiListLayout.Parent = notifyContainer
+
+local function createNotice(order)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 0, 30); lbl.BackgroundTransparency = 1; lbl.Text = ""
+    lbl.TextColor3 = COLOR_RED; lbl.Font = Enum.Font.Code; lbl.TextSize = 20
+    lbl.TextXAlignment = Enum.TextXAlignment.Right; lbl.TextStrokeTransparency = 0
+    lbl.TextStrokeColor3 = Color3.new(0,0,0); lbl.LayoutOrder = order
+    lbl.Visible = false; lbl.TextTransparency = 1; lbl.Parent = notifyContainer
+    return lbl
+end
+local sysText = createNotice(1)
+local enemyText = createNotice(2)
+
+local debugText = Instance.new("TextLabel")
+debugText.Size = UDim2.new(0, 400, 0, 50); debugText.Position = UDim2.new(0.5, -200, 0.8, 0)
+debugText.BackgroundTransparency = 1; debugText.Text = ""
+debugText.TextColor3 = Color3.fromRGB(0, 200, 255); debugText.Font = Enum.Font.Code
+debugText.TextSize = 18; debugText.Parent = screenGui
+
+local sysActive, enemyActive, sysSuccess, enemySuccess = false, false, false, false
+
+-- ===== БЛОК 5: ГЛАВНОЕ ОКНО И САЙДБАР =====
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 450, 0, 360)
+mainFrame.Position = UDim2.new(0.3, 0, 0.3, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(10, 15, 10); mainFrame.BorderSizePixel = 0
+mainFrame.Active = true; mainFrame.Draggable = true; mainFrame.ClipsDescendants = false
+mainFrame.Parent = screenGui
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 6)
+local stroke = Instance.new("UIStroke", mainFrame); stroke.Color = COLOR_NEON_GREEN; stroke.Thickness = 1.5
+
+local side = Instance.new("Frame")
+side.Size = UDim2.new(0, 150, 1, 0); side.BackgroundColor3 = Color3.fromRGB(5, 10, 5); side.Parent = mainFrame
+Instance.new("UICorner", side).CornerRadius = UDim.new(0, 6)
+
+local t = Instance.new("TextLabel")
+t.Size = UDim2.new(1, 0, 0, 35); t.Position = UDim2.new(0, 0, 0, 10); t.BackgroundTransparency = 1
+t.Text = "ZL HUB"; t.TextColor3 = COLOR_TEXT; t.Font = Enum.Font.GothamBlack; t.TextSize = 22
+t.TextXAlignment = Enum.TextXAlignment.Left; t.Parent = side
+Instance.new("UIPadding", t).PaddingLeft = UDim.new(0, 15)
+
+local eyeIcon = Instance.new("ImageLabel")
+eyeIcon.Size = UDim2.new(0, 20, 0, 20); eyeIcon.Position = UDim2.new(0, 100, 0, 15)
+eyeIcon.BackgroundTransparency = 1; eyeIcon.Image = "rbxassetid://6031075931"
+eyeIcon.ImageColor3 = COLOR_NEON_GREEN; eyeIcon.Parent = side
+
+local st = Instance.new("TextLabel")
+st.Size = UDim2.new(1, 0, 0, 20); st.Position = UDim2.new(0, 0, 0, 35); st.BackgroundTransparency = 1
+st.Text = "/// CAMERA"; st.TextColor3 = Color3.fromRGB(100, 200, 100); st.Font = Enum.Font.Code
+st.TextSize = 10; st.TextXAlignment = Enum.TextXAlignment.Left; st.Parent = side
+Instance.new("UIPadding", st).PaddingLeft = UDim.new(0, 15)
+
+local tabC = Instance.new("Frame")
+tabC.Size = UDim2.new(1, 0, 1, -80); tabC.Position = UDim2.new(0, 0, 0, 80)
+tabC.BackgroundTransparency = 1; tabC.Parent = side
+
+-- ===== БЛОК 6: КНОПКИ ВКЛАДОК =====
+local function makeTabBtn(name, posY, bg, fg)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -20, 0, 30); b.Position = UDim2.new(0, 10, 0, posY)
+    b.BackgroundColor3 = bg; b.Text = "  " .. name; b.TextColor3 = fg
+    b.Font = Enum.Font.GothamBold; b.TextSize = 13; b.TextXAlignment = Enum.TextXAlignment.Left
+    b.TextStrokeTransparency = 1; b.Parent = tabC
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+    return b
+end
+
+local btnUpdates = makeTabBtn("UPDATES", -15, COLOR_ORANGE, Color3.new(0,0,0))
+local btn1 = makeTabBtn("Auto", 20, COLOR_NEON_GREEN, Color3.new(0,0,0))
+local btn2 = makeTabBtn("Visual", 55, COLOR_DARK, COLOR_TEXT)
+local btn3 = makeTabBtn("Auto Keyboard", 90, COLOR_DARK, COLOR_TEXT)
+local btnJei = makeTabBtn("Jei", 125, Color3.fromRGB(10, 20, 30), COLOR_CYAN)
+local btnTheme = makeTabBtn("THEME", 160, Color3.fromRGB(40, 20, 60), Color3.fromRGB(255,255,255))
+local btnSaves = makeTabBtn("SAVES", 195, Color3.fromRGB(20, 40, 50), Color3.fromRGB(0,255,200))
+local btnMode = makeTabBtn("MODE", 230, Color3.fromRGB(30, 30, 50), Color3.fromRGB(255,200,0))
+
+local updatesGradient = Instance.new("UIGradient")
+updatesGradient.Color = ColorSequence.new{
+    ColorSequenceKeypoint.new(0, COLOR_ORANGE),
+    ColorSequenceKeypoint.new(0.5, COLOR_RED),
+    ColorSequenceKeypoint.new(1, COLOR_ORANGE)
+}
+updatesGradient.Rotation = 0; updatesGradient.Parent = btnUpdates
+task.spawn(function()
+    while btnUpdates.Parent do
+        pcall(function()
+            TweenService:Create(updatesGradient, TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Rotation = 360}):Play()
+            task.wait(1.5); updatesGradient.Rotation = 0
+        end)
+    end
+end)
+
+-- ===== БЛОК 7: УПРАВЛЕНИЕ ОКНОМ =====
+local cont = Instance.new("Frame")
+cont.Size = UDim2.new(1, -150, 1, 0); cont.Position = UDim2.new(0, 150, 0, 0)
+cont.BackgroundColor3 = Color3.fromRGB(15, 20, 15); cont.Parent = mainFrame
+Instance.new("UICorner", cont).CornerRadius = UDim.new(0, 6)
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 30, 0, 30); closeBtn.Position = UDim2.new(1, -35, 0, 5)
+closeBtn.BackgroundTransparency = 1; closeBtn.Text = "X"; closeBtn.TextColor3 = COLOR_NEON_GREEN
+closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 18; closeBtn.ZIndex = 50; closeBtn.Parent = cont
+
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 30, 0, 30); minBtn.Position = UDim2.new(1, -65, 0, 5)
+minBtn.BackgroundTransparency = 1; minBtn.Text = "-"; minBtn.TextColor3 = COLOR_NEON_GREEN
+minBtn.Font = Enum.Font.GothamBold; minBtn.TextSize = 20; minBtn.ZIndex = 50; minBtn.Parent = cont
+
+local resizeBtn = Instance.new("TextButton")
+resizeBtn.Size = UDim2.new(0, 20, 0, 20); resizeBtn.Position = UDim2.new(1, -20, 1, -20)
+resizeBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40); resizeBtn.Text = "◢"
+resizeBtn.TextColor3 = COLOR_NEON_GREEN; resizeBtn.Font = Enum.Font.GothamBold
+resizeBtn.TextSize = 16; resizeBtn.Parent = mainFrame
+Instance.new("UICorner", resizeBtn).CornerRadius = UDim.new(0, 4)
+
+local minIcon = Instance.new("TextButton")
+minIcon.Size = UDim2.new(0, 50, 0, 50); minIcon.BackgroundColor3 = Color3.fromRGB(5, 10, 5)
+minIcon.Text = "CAM"; minIcon.TextColor3 = COLOR_NEON_GREEN; minIcon.Font = Enum.Font.GothamBlack
+minIcon.TextSize = 18; minIcon.Visible = false; minIcon.Active = true; minIcon.Draggable = true
+minIcon.Parent = screenGui
+Instance.new("UICorner", minIcon).CornerRadius = UDim.new(0, 8)
+local iconStroke = Instance.new("UIStroke", minIcon); iconStroke.Color = COLOR_NEON_GREEN; iconStroke.Thickness = 2
+
+-- ===== БЛОК 8: ПАНЕЛИ =====
+local function makePanel()
+    local p = Instance.new("Frame")
+    p.Size = UDim2.new(1, 0, 1, 0); p.BackgroundTransparency = 1; p.Visible = false; p.Parent = cont
+    return p
+end
+local p1, p2, p3, pJei, pUpdates, pTheme, pSaves, pMode =
+    makePanel(), makePanel(), makePanel(), makePanel(), makePanel(), makePanel(), makePanel(), makePanel()
+p1.Visible = true
+
+-- ===== НАПОЛНЕНИЕ AUTO (p1) =====
+local titanBtn = Instance.new("TextButton")
+titanBtn.Size = UDim2.new(1, -40, 0, 40); titanBtn.Position = UDim2.new(0, 20, 0, 30)
+titanBtn.BackgroundColor3 = COLOR_DARK; titanBtn.Text = "  AUTO TITAN REQUEST"
+titanBtn.TextColor3 = COLOR_TEXT; titanBtn.Font = Enum.Font.GothamBold; titanBtn.TextSize = 12
+titanBtn.TextXAlignment = Enum.TextXAlignment.Left; titanBtn.Parent = p1
+Instance.new("UICorner", titanBtn).CornerRadius = UDim.new(0, 6)
+local ind = Instance.new("Frame")
+ind.Size = UDim2.new(0, 18, 0, 18); ind.Position = UDim2.new(1, -28, 0.5, -9)
+ind.BackgroundColor3 = Color3.fromRGB(40, 40, 40); ind.Parent = titanBtn
+Instance.new("UICorner", ind).CornerRadius = UDim.new(1, 0)
+
+local targetToggle = Instance.new("TextButton")
+targetToggle.Size = UDim2.new(1, -40, 0, 40); targetToggle.Position = UDim2.new(0, 20, 0, 85)
+targetToggle.BackgroundColor3 = COLOR_DARK; targetToggle.Text = "  TARGET ENEMY (TP)"
+targetToggle.TextColor3 = COLOR_TEXT; targetToggle.Font = Enum.Font.GothamBold; targetToggle.TextSize = 12
+targetToggle.TextXAlignment = Enum.TextXAlignment.Left; targetToggle.Parent = p1
+Instance.new("UICorner", targetToggle).CornerRadius = UDim.new(0, 6)
+local targetInd = Instance.new("Frame")
+targetInd.Size = UDim2.new(0, 18, 0, 18); targetInd.Position = UDim2.new(1, -28, 0.5, -9)
+targetInd.BackgroundColor3 = Color3.fromRGB(40, 40, 40); targetInd.Parent = targetToggle
+Instance.new("UICorner", targetInd).CornerRadius = UDim.new(1, 0)
+
+-- ===== НАПОЛНЕНИЕ VISUAL (p2) =====
+local espToggle = Instance.new("TextButton")
+espToggle.Size = UDim2.new(1, -40, 0, 40); espToggle.Position = UDim2.new(0, 20, 0, 30)
+espToggle.BackgroundColor3 = COLOR_DARK; espToggle.Text = "  ENEMY ESP"
+espToggle.TextColor3 = COLOR_TEXT; espToggle.Font = Enum.Font.GothamBold; espToggle.TextSize = 12
+espToggle.TextXAlignment = Enum.TextXAlignment.Left; espToggle.Parent = p2
+Instance.new("UICorner", espToggle).CornerRadius = UDim.new(0, 6)
+local espInd = Instance.new("Frame")
+espInd.Size = UDim2.new(0, 18, 0, 18); espInd.Position = UDim2.new(1, -28, 0.5, -9)
+espInd.BackgroundColor3 = Color3.fromRGB(40, 40, 40); espInd.Parent = espToggle
+Instance.new("UICorner", espInd).CornerRadius = UDim.new(1, 0)
+
+-- ===== НАПОЛНЕНИЕ AUTO KEYBOARD (p3) =====
+local autoM1Btn = Instance.new("TextButton")
+autoM1Btn.Size = UDim2.new(1, -40, 0, 40); autoM1Btn.Position = UDim2.new(0, 20, 0, 30)
+autoM1Btn.BackgroundColor3 = COLOR_DARK; autoM1Btn.Text = "  AUTO M1"
+autoM1Btn.TextColor3 = COLOR_TEXT; autoM1Btn.Font = Enum.Font.GothamBold; autoM1Btn.TextSize = 12
+autoM1Btn.TextXAlignment = Enum.TextXAlignment.Left; autoM1Btn.Parent = p3
+Instance.new("UICorner", autoM1Btn).CornerRadius = UDim.new(0, 6)
+local autoM1Ind = Instance.new("Frame")
+autoM1Ind.Size = UDim2.new(0, 18, 0, 18); autoM1Ind.Position = UDim2.new(1, -28, 0.5, -9)
+autoM1Ind.BackgroundColor3 = Color3.fromRGB(40, 40, 40); autoM1Ind.Parent = autoM1Btn
+Instance.new("UICorner", autoM1Ind).CornerRadius = UDim.new(1, 0)
+
+local keyboardDrawerBtn = Instance.new("TextButton")
+keyboardDrawerBtn.Size = UDim2.new(1, -40, 0, 30); keyboardDrawerBtn.Position = UDim2.new(0, 20, 0, 80)
+keyboardDrawerBtn.BackgroundColor3 = COLOR_DARK; keyboardDrawerBtn.Text = "  Keyboard (Expand) ▼"
+keyboardDrawerBtn.TextColor3 = COLOR_TEXT; keyboardDrawerBtn.Font = Enum.Font.GothamBold
+keyboardDrawerBtn.TextSize = 12; keyboardDrawerBtn.TextXAlignment = Enum.TextXAlignment.Left
+keyboardDrawerBtn.Parent = p3
+Instance.new("UICorner", keyboardDrawerBtn).CornerRadius = UDim.new(0, 6)
+
+local keyboardDrawer = Instance.new("ScrollingFrame")
+keyboardDrawer.Size = UDim2.new(1, -40, 0, 0); keyboardDrawer.Position = UDim2.new(0, 20, 0, 115)
+keyboardDrawer.BackgroundTransparency = 1; keyboardDrawer.BorderSizePixel = 0
+keyboardDrawer.ScrollBarThickness = 4; keyboardDrawer.CanvasSize = UDim2.new(0, 0, 0, 0)
+keyboardDrawer.Visible = false; keyboardDrawer.Parent = p3
+local kbList = Instance.new("UIListLayout"); kbList.Padding = UDim.new(0, 5); kbList.Parent = keyboardDrawer
+
+local keyCodes = {"Q","E","R","T","Y","U","F","G","H","J","Z","X","C","V","B","N","M","Space"}
+local keySettings, keyToggleBtns = {}, {}
+
+for i, keyName in ipairs(keyCodes) do
+    keySettings[keyName] = { enabled = false, priority = 1, delay = 1.0, hold = 0.1, lastPress = 0 }
+end
+
+for _, keyName in ipairs(keyCodes) do
+    local slot = Instance.new("Frame")
+    slot.Size = UDim2.new(1, 0, 0, 65); slot.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    slot.BorderSizePixel = 0; slot.Parent = keyboardDrawer
+    Instance.new("UICorner", slot).CornerRadius = UDim.new(0, 6)
+
+    local toggleBtn = Instance.new("TextButton")
+    toggleBtn.Size = UDim2.new(0, 30, 0, 30); toggleBtn.Position = UDim2.new(0, 5, 0, 5)
+    toggleBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40); toggleBtn.Text = keyName
+    toggleBtn.TextColor3 = COLOR_TEXT; toggleBtn.Font = Enum.Font.GothamBold
+    toggleBtn.TextSize = 12; toggleBtn.Parent = slot
+
+    local keyInd = Instance.new("Frame")
+    keyInd.Size = UDim2.new(0, 8, 0, 8); keyInd.Position = UDim2.new(1, -12, 0, 5)
+    keyInd.BackgroundColor3 = Color3.fromRGB(60, 60, 60); keyInd.Parent = slot
+    Instance.new("UICorner", keyInd).CornerRadius = UDim.new(1, 0)
+
+    local prioBox = Instance.new("TextBox")
+    prioBox.Size = UDim2.new(0, 40, 0, 20); prioBox.Position = UDim2.new(0, 45, 0, 5)
+    prioBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30); prioBox.Text = "P: 1"
+    prioBox.TextColor3 = COLOR_TEXT; prioBox.Font = Enum.Font.GothamBold
+    prioBox.TextSize = 10; prioBox.Parent = slot
+    prioBox.FocusLost:Connect(function()
+        local num = tonumber(prioBox.Text:gsub("P: ", ""))
+        if num then keySettings[keyName].priority = num; prioBox.Text = "P: " .. num
+        else prioBox.Text = "P: 1"; keySettings[keyName].priority = 1 end
+    end)
+
+    local delaySlider = Instance.new("Frame")
+    delaySlider.Size = UDim2.new(0, 120, 0, 12); delaySlider.Position = UDim2.new(0, 90, 0, 10)
+    delaySlider.BackgroundColor3 = Color3.fromRGB(30, 30, 30); delaySlider.BorderSizePixel = 0; delaySlider.Parent = slot
+    Instance.new("UICorner", delaySlider).CornerRadius = UDim.new(0, 4)
+    local delayFill = Instance.new("Frame")
+    delayFill.Size = UDim2.new(0.1, 0, 1, 0); delayFill.BackgroundColor3 = COLOR_NEON_GREEN
+    delayFill.BorderSizePixel = 0; delayFill.Parent = delaySlider
+    Instance.new("UICorner", delayFill).CornerRadius = UDim.new(0, 4)
+    local delayLbl = Instance.new("TextLabel")
+    delayLbl.Size = UDim2.new(1, 0, 1, 0); delayLbl.BackgroundTransparency = 1; delayLbl.Text = "D: 1.0s"
+    delayLbl.TextColor3 = COLOR_TEXT; delayLbl.TextSize = 9; delayLbl.Font = Enum.Font.GothamBold
+    delayLbl.ZIndex = 2; delayLbl.Parent = delaySlider
+
+    local holdSlider = Instance.new("Frame")
+    holdSlider.Size = UDim2.new(0, 120, 0, 12); holdSlider.Position = UDim2.new(0, 90, 0, 32)
+    holdSlider.BackgroundColor3 = Color3.fromRGB(30, 30, 30); holdSlider.BorderSizePixel = 0; holdSlider.Parent = slot
+    Instance.new("UICorner", holdSlider).CornerRadius = UDim.new(0, 4)
+    local holdFill = Instance.new("Frame")
+    holdFill.Size = UDim2.new(0.01, 0, 1, 0); holdFill.BackgroundColor3 = COLOR_NEON_GREEN
+    holdFill.BorderSizePixel = 0; holdFill.Parent = holdSlider
+    Instance.new("UICorner", holdFill).CornerRadius = UDim.new(0, 4)
+    local holdLbl = Instance.new("TextLabel")
+    holdLbl.Size = UDim2.new(1, 0, 1, 0); holdLbl.BackgroundTransparency = 1; holdLbl.Text = "H: 0.1s"
+    holdLbl.TextColor3 = COLOR_TEXT; holdLbl.TextSize = 9; holdLbl.Font = Enum.Font.GothamBold
+    holdLbl.ZIndex = 2; holdLbl.Parent = holdSlider
+
+    local function updateDelay(input)
+        local rel = math.clamp((input.Position.X - delaySlider.AbsolutePosition.X) / math.max(delaySlider.AbsoluteSize.X, 1), 0, 1)
+        local val = 0.1 + 29.9 * rel; keySettings[keyName].delay = val
+        delayFill.Size = UDim2.new(rel, 0, 1, 0); delayLbl.Text = string.format("D: %.1fs", val)
+    end
+    local function updateHold(input)
+        local rel = math.clamp((input.Position.X - holdSlider.AbsolutePosition.X) / math.max(holdSlider.AbsoluteSize.X, 1), 0, 1)
+        local val = 30 * rel; keySettings[keyName].hold = val
+        holdFill.Size = UDim2.new(rel, 0, 1, 0); holdLbl.Text = string.format("H: %.1fs", val)
+    end
+
+    delaySlider.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            updateDelay(input)
+            local conn
+            conn = UserInputService.InputChanged:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then updateDelay(inp) end
+            end)
+            local endConn
+            endConn = UserInputService.InputEnded:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                    conn:Disconnect()
+                    endConn:Disconnect()
+                end
+            end)
+        end
+    end)
+    holdSlider.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            updateHold(input)
+            local conn
+            conn = UserInputService.InputChanged:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then updateHold(inp) end
+            end)
+            local endConn
+            endConn = UserInputService.InputEnded:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                    conn:Disconnect()
+                    endConn:Disconnect()
+                end
+            end)
+        end
+    end)
+
+    toggleBtn.MouseButton1Click:Connect(function()
+        local cfg = keySettings[keyName]; cfg.enabled = not cfg.enabled
+        if cfg.enabled then toggleBtn.BackgroundColor3 = COLOR_BLUE; keyInd.BackgroundColor3 = COLOR_BLUE
+        else toggleBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40); keyInd.BackgroundColor3 = Color3.fromRGB(60, 60, 60) end
+    end)
+
+    keyToggleBtns[keyName] = {btn = toggleBtn, ind = keyInd}
+end
+
+keyboardDrawer.CanvasSize = UDim2.new(0, 0, 0, #keyCodes * 70)
+
+local drawerOpen = false
+keyboardDrawerBtn.MouseButton1Click:Connect(function()
+    drawerOpen = not drawerOpen
+    if drawerOpen then
+        keyboardDrawer.Visible = true; keyboardDrawer.Size = UDim2.new(1, -40, 0, 150)
+        keyboardDrawerBtn.Text = "  Keyboard (Collapse) ▲"
+        keyboardDrawerBtn.BackgroundColor3 = COLOR_NEON_GREEN; keyboardDrawerBtn.TextColor3 = Color3.new(0,0,0)
+    else
+        keyboardDrawer.Visible = false; keyboardDrawer.Size = UDim2.new(1, -40, 0, 0)
+        keyboardDrawerBtn.Text = "  Keyboard (Expand) ▼"
+        keyboardDrawerBtn.BackgroundColor3 = COLOR_DARK; keyboardDrawerBtn.TextColor3 = COLOR_TEXT
+    end
+end)
+
+-- ===== НАПОЛНЕНИЕ UPDATES =====
+local updatesBg = Instance.new("Frame")
+updatesBg.Size = UDim2.new(1, 0, 1, 0); updatesBg.BackgroundColor3 = COLOR_ORANGE
+updatesBg.BorderSizePixel = 0; updatesBg.Parent = pUpdates
+Instance.new("UICorner", updatesBg).CornerRadius = UDim.new(0, 6)
+local updatesTitle = Instance.new("TextLabel")
+updatesTitle.Size = UDim2.new(1, -20, 0, 40); updatesTitle.Position = UDim2.new(0, 10, 0, 10)
+updatesTitle.BackgroundTransparency = 1; updatesTitle.Text = "UPDATES"
+updatesTitle.TextColor3 = COLOR_UPDATE_TEXT; updatesTitle.Font = Enum.Font.GothamBlack
+updatesTitle.TextSize = 22; updatesTitle.TextXAlignment = Enum.TextXAlignment.Left; updatesTitle.Parent = pUpdates
+local updatesScroll = Instance.new("ScrollingFrame")
+updatesScroll.Size = UDim2.new(1, -20, 1, -70); updatesScroll.Position = UDim2.new(0, 10, 0, 60)
+updatesScroll.BackgroundTransparency = 1; updatesScroll.BorderSizePixel = 0
+updatesScroll.ScrollBarThickness = 4; updatesScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+updatesScroll.Parent = pUpdates
+local updatesContent = Instance.new("TextLabel")
+updatesContent.Size = UDim2.new(1, -10, 0, 0); updatesContent.AutomaticSize = Enum.AutomaticSize.Y
+updatesContent.BackgroundTransparency = 1
+updatesContent.Text = "Версия 1.6 — MODE + AUTO READY\n\n• Вкладка MODE (17 режимов)\n• Auto Mode + Auto Ready\n• Все старые функции на месте"
+updatesContent.TextColor3 = COLOR_UPDATE_TEXT; updatesContent.Font = Enum.Font.GothamBlack
+updatesContent.TextSize = 16; updatesContent.TextWrapped = true; updatesContent.Parent = updatesScroll
+
+-- ===== НАПОЛНЕНИЕ JEI =====
+local jeiBg = Instance.new("Frame")
+jeiBg.Size = UDim2.new(1, 0, 1, 0); jeiBg.BackgroundColor3 = Color3.fromRGB(10, 15, 25)
+jeiBg.BorderSizePixel = 0; jeiBg.Parent = pJei
+Instance.new("UICorner", jeiBg).CornerRadius = UDim.new(0, 6)
+local jeiComing = Instance.new("TextLabel")
+jeiComing.Size = UDim2.new(1, 0, 1, 0); jeiComing.BackgroundTransparency = 1
+jeiComing.Text = "COMING SOON..."; jeiComing.TextColor3 = COLOR_CYAN
+jeiComing.Font = Enum.Font.GothamBlack; jeiComing.TextSize = 28; jeiComing.Parent = pJei
+
+-- ===== НАПОЛНЕНИЕ THEME =====
+local themeBg = Instance.new("Frame")
+themeBg.Size = UDim2.new(1, 0, 1, 0); themeBg.BackgroundColor3 = Color3.fromRGB(20, 10, 30)
+themeBg.BorderSizePixel = 0; themeBg.Parent = pTheme
+Instance.new("UICorner", themeBg).CornerRadius = UDim.new(0, 6)
+local themeTitle = Instance.new("TextLabel")
+themeTitle.Size = UDim2.new(1, -20, 0, 40); themeTitle.Position = UDim2.new(0, 10, 0, 10)
+themeTitle.BackgroundTransparency = 1; themeTitle.Text = "THEME"; themeTitle.TextColor3 = Color3.new(1,1,1)
+themeTitle.Font = Enum.Font.GothamBlack; themeTitle.TextSize = 22; themeTitle.TextXAlignment = Enum.TextXAlignment.Left
+themeTitle.Parent = pTheme
+
+local function makeThemeButton(name, yPos, bg, fg, size)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -40, 0, 34); b.Position = UDim2.new(0, 20, yPos, 0)
+    b.BackgroundColor3 = bg; b.Text = name; b.TextColor3 = fg
+    b.Font = Enum.Font.GothamBlack; b.TextSize = size or 14
+    b.TextStrokeTransparency = 1; b.Parent = pTheme
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+    return b
+end
+local themeStandardBtn = makeThemeButton("STANDARD", 0.14, Color3.fromRGB(25,25,35), COLOR_NEON_GREEN)
+local themeXmasBtn = makeThemeButton("CHRISTMAS", 0.24, Color3.fromRGB(25,25,35), Color3.new(1,1,1))
+local themeOrangeBtn = makeThemeButton("ORANGE", 0.34, Color3.fromRGB(50,28,10), COLOR_ORANGE)
+local themeSpeakerBtn = makeThemeButton("SPEAKER ARMADA", 0.44, Color3.fromRGB(45,5,10), COLOR_RED, 13)
+local themeCameraBtn = makeThemeButton("CAMERA ARMADA 3.0", 0.54, Color3.fromRGB(8,22,40), COLOR_BLUE, 12)
+local themeLightBtn = makeThemeButton("LIGHT", 0.64, Color3.fromRGB(235,240,245), Color3.fromRGB(40,55,75))
+local themeBeigeBtn = makeThemeButton("BEIGE", 0.74, Color3.fromRGB(232,218,192), Color3.fromRGB(105,72,40))
+
+local xmasSettingsArrow = Instance.new("TextButton")
+xmasSettingsArrow.Size = UDim2.new(0, 30, 0, 34); xmasSettingsArrow.Position = UDim2.new(1, -50, 0.24, 0)
+xmasSettingsArrow.BackgroundTransparency = 1; xmasSettingsArrow.Text = "▼"
+xmasSettingsArrow.TextColor3 = Color3.new(1,1,1); xmasSettingsArrow.Font = Enum.Font.GothamBlack
+xmasSettingsArrow.TextSize = 18; xmasSettingsArrow.Parent = pTheme
+
+local xmasSettingsFrame = Instance.new("ScrollingFrame")
+xmasSettingsFrame.Size = UDim2.new(1, -40, 0, 0); xmasSettingsFrame.Position = UDim2.new(0, 20, 0.24, 38)
+xmasSettingsFrame.BackgroundColor3 = Color3.fromRGB(30, 20, 45); xmasSettingsFrame.BorderSizePixel = 0
+xmasSettingsFrame.Visible = false; xmasSettingsFrame.ScrollBarThickness = 4
+xmasSettingsFrame.CanvasSize = UDim2.new(0, 0, 0, 170); xmasSettingsFrame.Parent = pTheme
+Instance.new("UICorner", xmasSettingsFrame).CornerRadius = UDim.new(0, 6)
+local xmasList = Instance.new("UIListLayout"); xmasList.Padding = UDim.new(0, 5); xmasList.Parent = xmasSettingsFrame
+
+local function makeXmasToggle(label)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, 0, 0, 35); b.BackgroundColor3 = Color3.fromRGB(50, 30, 70)
+    b.Text = "  " .. label; b.TextColor3 = Color3.new(1,1,1); b.Font = Enum.Font.GothamBold
+    b.TextSize = 13; b.TextXAlignment = Enum.TextXAlignment.Left; b.Parent = xmasSettingsFrame
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+    local inx = Instance.new("Frame")
+    inx.Size = UDim2.new(0, 18, 0, 18); inx.Position = UDim2.new(1, -26, 0.5, -9)
+    inx.BackgroundColor3 = COLOR_NEON_GREEN; inx.Parent = b
+    Instance.new("UICorner", inx).CornerRadius = UDim.new(1, 0)
+    return b, inx
+end
+local musicToggle, musicInd = makeXmasToggle("Music")
+local snowToggle, snowInd = makeXmasToggle("Snowflakes")
+local fogToggle, fogInd = makeXmasToggle("Fog")
+local decorToggle, decorInd = makeXmasToggle("Decor")
+
+-- ===== НАПОЛНЕНИЕ SAVES =====
+local savesBg = Instance.new("Frame")
+savesBg.Size = UDim2.new(1, 0, 1, 0); savesBg.BackgroundColor3 = Color3.fromRGB(10, 25, 30)
+savesBg.BorderSizePixel = 0; savesBg.Parent = pSaves
+Instance.new("UICorner", savesBg).CornerRadius = UDim.new(0, 6)
+local savesTitle = Instance.new("TextLabel")
+savesTitle.Size = UDim2.new(1, -20, 0, 35); savesTitle.Position = UDim2.new(0, 10, 0, 8)
+savesTitle.BackgroundTransparency = 1; savesTitle.Text = "SAVES"; savesTitle.TextColor3 = Color3.fromRGB(0,255,200)
+savesTitle.Font = Enum.Font.GothamBlack; savesTitle.TextSize = 20; savesTitle.TextXAlignment = Enum.TextXAlignment.Left
+savesTitle.Parent = pSaves
+
+local saveNameBox = Instance.new("TextBox")
+saveNameBox.Size = UDim2.new(1, -110, 0, 30); saveNameBox.Position = UDim2.new(0, 10, 0, 45)
+saveNameBox.BackgroundColor3 = Color3.fromRGB(20, 40, 50); saveNameBox.Text = ""
+saveNameBox.PlaceholderText = "Название..."; saveNameBox.TextColor3 = Color3.new(1,1,1)
+saveNameBox.Font = Enum.Font.GothamBold; saveNameBox.TextSize = 13; saveNameBox.Parent = pSaves
+Instance.new("UICorner", saveNameBox).CornerRadius = UDim.new(0, 4)
+
+local saveBtn = Instance.new("TextButton")
+saveBtn.Size = UDim2.new(0, 90, 0, 30); saveBtn.Position = UDim2.new(1, -100, 0, 45)
+saveBtn.BackgroundColor3 = Color3.fromRGB(0, 180, 140); saveBtn.Text = "SAVE"
+saveBtn.TextColor3 = Color3.new(1,1,1); saveBtn.Font = Enum.Font.GothamBlack
+saveBtn.TextSize = 13; saveBtn.Parent = pSaves
+Instance.new("UICorner", saveBtn).CornerRadius = UDim.new(0, 4)
+
+local savesListFrame = Instance.new("ScrollingFrame")
+savesListFrame.Size = UDim2.new(1, -20, 1, -90); savesListFrame.Position = UDim2.new(0, 10, 0, 85)
+savesListFrame.BackgroundTransparency = 1; savesListFrame.BorderSizePixel = 0
+savesListFrame.ScrollBarThickness = 4; savesListFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+savesListFrame.Parent = pSaves
+Instance.new("UIListLayout", savesListFrame).Padding = UDim.new(0, 5)
+
+-- ===== НАПОЛНЕНИЕ MODE =====
+local modeBg = Instance.new("Frame")
+modeBg.Size = UDim2.new(1, 0, 1, 0); modeBg.BackgroundColor3 = Color3.fromRGB(20, 20, 35)
+modeBg.BorderSizePixel = 0; modeBg.Parent = pMode
+Instance.new("UICorner", modeBg).CornerRadius = UDim.new(0, 6)
+local modeTitle = Instance.new("TextLabel")
+modeTitle.Size = UDim2.new(1, -20, 0, 35); modeTitle.Position = UDim2.new(0, 10, 0, 8)
+modeTitle.BackgroundTransparency = 1; modeTitle.Text = "MODE"; modeTitle.TextColor3 = Color3.fromRGB(255,200,0)
+modeTitle.Font = Enum.Font.GothamBlack; modeTitle.TextSize = 20; modeTitle.TextXAlignment = Enum.TextXAlignment.Left
+modeTitle.Parent = pMode
+
+local autoModeToggle = Instance.new("TextButton")
+autoModeToggle.Size = UDim2.new(1, -40, 0, 32); autoModeToggle.Position = UDim2.new(0, 20, 0, 45)
+autoModeToggle.BackgroundColor3 = Color3.fromRGB(40, 40, 55); autoModeToggle.Text = "  Auto Mode"
+autoModeToggle.TextColor3 = Color3.fromRGB(255,200,0); autoModeToggle.Font = Enum.Font.GothamBold
+autoModeToggle.TextSize = 13; autoModeToggle.TextXAlignment = Enum.TextXAlignment.Left; autoModeToggle.Parent = pMode
+Instance.new("UICorner", autoModeToggle).CornerRadius = UDim.new(0, 4)
+local autoModeInd = Instance.new("Frame")
+autoModeInd.Size = UDim2.new(0, 18, 0, 18); autoModeInd.Position = UDim2.new(1, -26, 0.5, -9)
+autoModeInd.BackgroundColor3 = Color3.fromRGB(60, 60, 60); autoModeInd.Parent = autoModeToggle
+Instance.new("UICorner", autoModeInd).CornerRadius = UDim.new(1, 0)
+
+local autoReadyToggle = Instance.new("TextButton")
+autoReadyToggle.Size = UDim2.new(1, -40, 0, 32); autoReadyToggle.Position = UDim2.new(0, 20, 0, 82)
+autoReadyToggle.BackgroundColor3 = Color3.fromRGB(40, 40, 55); autoReadyToggle.Text = "  Auto Ready"
+autoReadyToggle.TextColor3 = Color3.fromRGB(255,200,0); autoReadyToggle.Font = Enum.Font.GothamBold
+autoReadyToggle.TextSize = 13; autoReadyToggle.TextXAlignment = Enum.TextXAlignment.Left; autoReadyToggle.Parent = pMode
+Instance.new("UICorner", autoReadyToggle).CornerRadius = UDim.new(0, 4)
+local autoReadyInd = Instance.new("Frame")
+autoReadyInd.Size = UDim2.new(0, 18, 0, 18); autoReadyInd.Position = UDim2.new(1, -26, 0.5, -9)
+autoReadyInd.BackgroundColor3 = Color3.fromRGB(60, 60, 60); autoReadyInd.Parent = autoReadyToggle
+Instance.new("UICorner", autoReadyInd).CornerRadius = UDim.new(1, 0)
+
+local modeScroll = Instance.new("ScrollingFrame")
+modeScroll.Size = UDim2.new(1, -40, 1, -130); modeScroll.Position = UDim2.new(0, 20, 0, 120)
+modeScroll.BackgroundTransparency = 1; modeScroll.BorderSizePixel = 0
+modeScroll.ScrollBarThickness = 4; modeScroll.CanvasSize = UDim2.new(0, 0, 0, 0); modeScroll.Parent = pMode
+Instance.new("UIListLayout", modeScroll).Padding = UDim.new(0, 4)
+
+local modeBtns = {}
+local modeCount = 0
+for key, label in pairs(MODE_LABELS) do
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, 0, 0, 28); b.BackgroundColor3 = Color3.fromRGB(30, 30, 45)
+    b.Text = "  " .. label; b.TextColor3 = Color3.new(1,1,1); b.Font = Enum.Font.GothamBold
+    b.TextSize = 12; b.TextXAlignment = Enum.TextXAlignment.Left; b.Parent = modeScroll
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+    modeBtns[key] = b
+    modeCount = modeCount + 1
+end
+modeScroll.CanvasSize = UDim2.new(0, 0, 0, modeCount * 32)
+
+-- ===== БЛОК 13: ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК =====
+local function hideAllPanels()
+    p1.Visible = false; p2.Visible = false; p3.Visible = false; pJei.Visible = false
+    pUpdates.Visible = false; pTheme.Visible = false; pSaves.Visible = false; pMode.Visible = false
+end
+
+btnUpdates.MouseButton1Click:Connect(function() playClick(); hideAllPanels(); pUpdates.Visible = true end)
+btn1.MouseButton1Click:Connect(function() playClick(); hideAllPanels(); p1.Visible = true end)
+btn2.MouseButton1Click:Connect(function() playClick(); hideAllPanels(); p2.Visible = true end)
+btn3.MouseButton1Click:Connect(function() playClick(); hideAllPanels(); p3.Visible = true end)
+btnJei.MouseButton1Click:Connect(function() playClick(); hideAllPanels(); pJei.Visible = true end)
+btnTheme.MouseButton1Click:Connect(function() playClick(); hideAllPanels(); pTheme.Visible = true end)
+btnSaves.MouseButton1Click:Connect(function() playClick(); hideAllPanels(); pSaves.Visible = true end)
+btnMode.MouseButton1Click:Connect(function() playClick(); hideAllPanels(); pMode.Visible = true end)
+
+minBtn.MouseButton1Click:Connect(function() playClick(); minIcon.Position = mainFrame.Position; mainFrame.Visible = false; minIcon.Visible = true end)
+minIcon.MouseButton1Click:Connect(function() playClick(); mainFrame.Position = minIcon.Position; minIcon.Visible = false; mainFrame.Visible = true end)
+closeBtn.MouseButton1Click:Connect(function()
+    playClick()
+    isEnabled = false; targetEnabled = false; espEnabled = false; autoM1Enabled = false
+    autoModeEnabled = false; autoReadyEnabled = false; sysActive = false; enemyActive = false
+    if resetAllThemeState then resetAllThemeState() end
+    screenGui:Destroy()
+end)
+
+-- ===== БЛОК 14: GLITCH-ТЕКСТ =====
+local dots = {".", "..", "..."}; local curDot = 1
+local function glitchText(lbl, baseTxt, isAct, isSuc)
+    if not isAct and not isSuc then return end
+    if isSuc then lbl.Text = "SUCCESS"; lbl.TextColor3 = COLOR_NEON_GREEN; return end
+    local chars = {}; for i = 1, #baseTxt do table.insert(chars, string.sub(baseTxt, i, i)) end
+    local syms = {"#", "@", "%", "&", "!", "$", "?"}
+    for i = 1, math.random(1, 3) do chars[math.random(1, #baseTxt)] = syms[math.random(1, #syms)] end
+    lbl.Text = table.concat(chars) .. dots[curDot]; lbl.TextColor3 = COLOR_RED; task.wait(0.2)
+    if isAct then lbl.Text = baseTxt .. dots[curDot] end
+end
+task.spawn(function()
+    while screenGui.Parent do
+        pcall(function()
+            task.wait(1)
+            glitchText(sysText, "SYSTEM ERROR", sysActive, sysSuccess)
+            glitchText(enemyText, "ENEMY ANALIZ", enemyActive, enemySuccess)
+            curDot = curDot + 1; if curDot > 3 then curDot = 1 end
+        end)
+    end
+end)
+
+-- ===== БЛОК 15: ВСПОМОГАТЕЛЬНЫЕ =====
+local function getPlayerGui()
+    return player and player:FindFirstChild("PlayerGui") or nil
+end
+local function getAliveHumanoid(model)
+    if not model then return nil end
+    local hum = model:FindFirstChildOfClass("Humanoid")
+    if hum and hum.Health > 0 then return hum end
+    return nil
+end
+local function clickAt(x, y)
+    local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+    if not vp then return end
+    VirtualInputManager:SendMouseButtonEvent(math.floor(vp.X * x), math.floor(vp.Y * y), 0, true, game, 1)
+    task.wait(0.01)
+    VirtualInputManager:SendMouseButtonEvent(math.floor(vp.X * x), math.floor(vp.Y * y), 0, false, game, 1)
+end
+local function pressKey(k)
+    VirtualInputManager:SendKeyEvent(true, k, false, game); task.wait(0.05)
+    VirtualInputManager:SendKeyEvent(false, k, false, game)
+end
+local function getTimer()
+    local pg = getPlayerGui()
+    local wg = pg and pg:FindFirstChild("WavesGui")
+    if wg and wg:FindFirstChild("Frame") then
+        local tl = wg.Frame:FindFirstChild("Timer"); if tl then return tl.Text end
+    end
+    return ""
+end
+local function createLightEffects()
+    local flash = Instance.new("Frame")
+    flash.Size = UDim2.new(1, 0, 1, 0); flash.BackgroundColor3 = COLOR_NEON_GREEN
+    flash.BackgroundTransparency = 0.6; flash.BorderSizePixel = 0; flash.Parent = screenGui
+    TweenService:Create(flash, TweenInfo.new(0.4, Enum.EasingStyle.Linear), {BackgroundTransparency = 1}):Play()
+    task.delay(0.4, function() flash:Destroy() end)
+    for i = 1, 20 do
+        local spark = Instance.new("Frame")
+        spark.Size = UDim2.new(0, 2, 0, 2); spark.BackgroundColor3 = COLOR_NEON_GREEN
+        spark.Position = UDim2.new(0.5, 0, 0.5, 0); spark.Parent = screenGui
+        Instance.new("UICorner", spark).CornerRadius = UDim.new(1, 0)
+        local tx = 0.5 + (math.random(-80, 80) / 100); local ty = 0.5 + (math.random(-80, 80) / 100)
+        TweenService:Create(spark, TweenInfo.new(0.6, Enum.EasingStyle.Quad), {Position = UDim2.new(tx, 0, ty, 0), BackgroundTransparency = 1}):Play()
+        task.delay(0.6, function() spark:Destroy() end)
+    end
+end
+
+-- ===== БЛОК 16: AUTO TITAN =====
+titanBtn.MouseButton1Click:Connect(function()
+    isEnabled = not isEnabled
+    if isEnabled then
+        playToggle(true); titanBtn.BackgroundColor3 = COLOR_NEON_GREEN; titanBtn.TextColor3 = Color3.new(0,0,0)
+        ind.BackgroundColor3 = COLOR_NEON_GREEN; sysText.Visible = true; sysText.TextTransparency = 0
+        sysActive = true; sysSuccess = false; createLightEffects()
+        for _, f in ipairs(borderFrames) do TweenService:Create(f, TweenInfo.new(0.5), {BackgroundTransparency = 0}):Play() end
+    else
+        playToggle(false); titanBtn.BackgroundColor3 = COLOR_DARK; titanBtn.TextColor3 = COLOR_TEXT
+        ind.BackgroundColor3 = Color3.fromRGB(40,40,40); sysActive = false; sysSuccess = true
+        sysText.Text = "SUCCESS"; sysText.TextColor3 = COLOR_NEON_GREEN
+        for _, f in ipairs(borderFrames) do TweenService:Create(f, TweenInfo.new(1), {BackgroundTransparency = 1}):Play() end
+        task.delay(1, function()
+            TweenService:Create(sysText, TweenInfo.new(0.5), {TextTransparency = 1}):Play()
+            task.wait(0.5); if sysSuccess then sysText.Visible = false; sysSuccess = false end
+        end)
+    end
+end)
+
+task.spawn(function()
+    while screenGui.Parent do
+        pcall(function()
+            task.wait(1)
+            if isEnabled then
+                local t1 = getTimer()
+                if t1 ~= "" and string.match(t1, "%d") then
+                    task.wait(1); local t2 = getTimer()
+                    if t1 == t2 then
+                        local c = player.Character
+                        local hrp = c and c:FindFirstChild("HumanoidRootPart")
+                        if hrp and hrp:IsA("BasePart") and not isBusy then
+                            isBusy = true
+                            pcall(function()
+                                TweenService:Create(hrp, TweenInfo.new(0.5), {CFrame = CFrame.new(HELI_POS)}):Play()
+                                task.wait(0.8)
+                                for i = 1, 15 do if not isEnabled then break end; clickAt(BUY_BUTTON_X, BUY_BUTTON_Y); task.wait(0.8) end
+                                if isEnabled then
+                                    for i = 1, 5 do if not isEnabled then break end; pressKey(Enum.KeyCode.One); task.wait(0.1); clickAt(0.5, 0.5); task.wait(0.2) end
+                                end
+                            end)
+                            isBusy = false
+                        end
+                    end
+                end
+            end
+        end)
+    end
+end)
+
+-- ===== БЛОК 17: ESP =====
+local espTags = {"toilet","skibidi","mutant","scientist","mafia","strider","spider","flying","laser","rocket","big","infected","parasited","pumking","astro","obliliator","specialist"}
+local peacefulTags = {"quest","shop","seller","agent","turret","helicopter","heli","utcm","double plunger","ingener camera man","engineer camera man","scientist camera man","astro camera toilet","weld toilet 2","weld toilet2","leg toilet"}
+
+local function isEnemy(name)
+    local ln = string.lower(name)
+    for _, w in ipairs(peacefulTags) do if string.find(ln, w, 1, true) then return false end end
+    for _, w in ipairs(espTags) do if string.find(ln, w, 1, true) then return true end end
+    return false
+end
+
+local espObjects = {}
+local function createESP(model)
+    if not model:IsA("Model") or not isEnemy(model.Name) or espObjects[model] then return end
+    local head = model:FindFirstChild("Head")
+    local hl = Instance.new("Highlight")
+    hl.FillColor = Color3.fromRGB(255, 0, 0); hl.FillTransparency = 0.6
+    hl.OutlineColor = Color3.fromRGB(255, 50, 50); hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Parent = model
+    local bb
+    if head and head:IsA("BasePart") then
+        bb = Instance.new("BillboardGui"); bb.Size = UDim2.new(0, 100, 0, 25)
+        bb.StudsOffset = Vector3.new(0, 2, 0); bb.AlwaysOnTop = true; bb.Parent = head
+        local txt = Instance.new("TextLabel"); txt.Size = UDim2.new(1, 0, 1, 0)
+        txt.BackgroundTransparency = 1; txt.Text = model.Name; txt.TextColor3 = Color3.fromRGB(255, 50, 50)
+        txt.TextStrokeTransparency = 0; txt.Font = Enum.Font.GothamBold; txt.TextSize = 14; txt.Parent = bb
+    end
+    espObjects[model] = {hl = hl, bb = bb}
+end
+local function scanESP()
+    pcall(function()
+        for _, obj in ipairs(workspace:GetChildren()) do
+            if obj:IsA("Model") then createESP(obj) end
+            if obj:IsA("Folder") or obj:IsA("Model") then
+                for _, child in ipairs(obj:GetChildren()) do if child:IsA("Model") then createESP(child) end end
+            end
+        end
+        for m, d in pairs(espObjects) do
+            if not m.Parent then
+                if d.hl then d.hl:Destroy() end; if d.bb then d.bb:Destroy() end; espObjects[m] = nil
+            end
+        end
+    end)
+end
+local function clearESP()
+    for _, d in pairs(espObjects) do
+        if d.hl then d.hl:Destroy() end; if d.bb then d.bb:Destroy() end
+    end
+    espObjects = {}
+end
+
+espToggle.MouseButton1Click:Connect(function()
+    espEnabled = not espEnabled
+    if espEnabled then
+        playToggle(true); espToggle.BackgroundColor3 = COLOR_RED; espToggle.TextColor3 = Color3.new(1,1,1); espInd.BackgroundColor3 = COLOR_RED
+        scanESP()
+    else
+        playToggle(false); espToggle.BackgroundColor3 = COLOR_DARK; espToggle.TextColor3 = COLOR_TEXT; espInd.BackgroundColor3 = Color3.fromRGB(40,40,40)
+        clearESP()
+    end
+end)
+task.spawn(function() while screenGui.Parent do task.wait(2); if espEnabled then scanESP() end end end)
+
+-- ===== БЛОК 18: TARGET TP =====
+local function getEnemy()
+    local liv = workspace:FindFirstChild("Living"); if not liv then return nil end
+    for _, m in pairs(liv:GetChildren()) do
+        if getAliveHumanoid(m) and m:FindFirstChild("AI") then return m end
+    end
+    return nil
+end
+
+targetToggle.MouseButton1Click:Connect(function()
+    targetEnabled = not targetEnabled
+    if targetEnabled then
+        playToggle(true); targetToggle.BackgroundColor3 = COLOR_RED; targetToggle.TextColor3 = Color3.new(1,1,1); targetInd.BackgroundColor3 = COLOR_RED
+        enemyText.Visible = true; enemyText.TextTransparency = 0; enemyActive = true; enemySuccess = false
+        debugText.Text = "Нашла его"
+    else
+        playToggle(false); targetToggle.BackgroundColor3 = COLOR_DARK; targetToggle.TextColor3 = COLOR_TEXT; targetInd.BackgroundColor3 = Color3.fromRGB(40,40,40)
+        enemyActive = false; enemySuccess = true; enemyText.Text = "SUCCESS"; enemyText.TextColor3 = COLOR_NEON_GREEN
+        debugText.Text = ""
+        task.delay(1, function()
+            TweenService:Create(enemyText, TweenInfo.new(0.5), {TextTransparency = 1}):Play()
+            task.wait(0.5); if enemySuccess then enemyText.Visible = false; enemySuccess = false end
+        end)
+    end
+end)
+
+task.spawn(function()
+    while screenGui.Parent do
+        pcall(function()
+            task.wait(0.2)
+            if targetEnabled then
+                local char = player.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                if hrp and hrp:IsA("BasePart") and hum and hum.Health > 0 then
+                    local enemy = getEnemy()
+                    local ehrp = enemy and enemy:FindFirstChild("HumanoidRootPart")
+                    if ehrp and ehrp:IsA("BasePart") then
+                        debugText.Text = "Нашла его"
+                        hrp.CFrame = ehrp.CFrame * CFrame.new(0, 0, 4)
+                    else debugText.Text = "Отдохну" end
+                else debugText.Text = "Отдохну" end
+            end
+        end)
+    end
+end)
+
+-- ===== БЛОК 19: AUTO M1 =====
+autoM1Btn.MouseButton1Click:Connect(function()
+    autoM1Enabled = not autoM1Enabled
+    if autoM1Enabled then
+        playToggle(true); autoM1Btn.BackgroundColor3 = COLOR_BLUE; autoM1Btn.TextColor3 = Color3.new(1,1,1); autoM1Ind.BackgroundColor3 = COLOR_BLUE
+    else
+        playToggle(false); autoM1Btn.BackgroundColor3 = COLOR_DARK; autoM1Btn.TextColor3 = COLOR_TEXT; autoM1Ind.BackgroundColor3 = Color3.fromRGB(40,40,40)
+    end
+end)
+task.spawn(function()
+    while screenGui.Parent do
+        pcall(function()
+            task.wait(0.3)
+            if autoM1Enabled then
+                VirtualInputManager:SendMouseButtonEvent(5, 5, 0, true, game, 0); task.wait(0.05)
+                VirtualInputManager:SendMouseButtonEvent(5, 5, 0, false, game, 0)
+            end
+        end)
+    end
+end)
+
+-- ===== БЛОК 20: AUTO KEYBOARD ЛОГИКА =====
+local function getKeyCodeByName(keyName)
+    if keyName == "Space" then return Enum.KeyCode.Space end
+    return Enum.KeyCode[keyName]
+end
+task.spawn(function()
+    while screenGui.Parent do
+        pcall(function()
+            task.wait(0.05)
+            local activeKeys = {}
+            for keyName, cfg in pairs(keySettings) do if cfg.enabled then table.insert(activeKeys, {Name = keyName, Data = cfg}) end end
+            table.sort(activeKeys, function(a, b) return a.Data.priority > b.Data.priority end)
+            for _, item in ipairs(activeKeys) do
+                local now = tick()
+                if now - item.Data.lastPress >= item.Data.delay then
+                    item.Data.lastPress = now; local kc = getKeyCodeByName(item.Name)
+                    if kc then
+                        VirtualInputManager:SendKeyEvent(true, kc, false, game)
+                        task.spawn(function() pcall(function() task.wait(item.Data.hold); VirtualInputManager:SendKeyEvent(false, kc, false, game) end) end)
+                    end
+                end
+            end
+        end)
+    end
+end)
+
+-- ===== БЛОК 21: ТЕМА / ДЕКОР / МУЗЫКА =====
+local function clearDecor()
+    for _, obj in ipairs(decorObjects) do if obj and obj.Parent then obj:Destroy() end end
+    decorObjects = {}
+end
+local function stopMusic() if christmasMusic then christmasMusic:Stop(); christmasMusic:Destroy(); christmasMusic = nil end end
+local function startMusic()
+    if not musicEnabled or currentTheme ~= "Christmas" then return end
+    stopMusic()
+    local s = Instance.new("Sound"); s.SoundId = "rbxassetid://79454079096796"; s.Volume = 0.35; s.Looped = true
+    s.Parent = SoundService; s:Play(); christmasMusic = s
+end
+local function stopSnow() for _, obj in ipairs(snowObjects) do if obj and obj.Parent then obj:Destroy() end end; snowObjects = {} end
+local function startSnow()
+    if not snowEnabled or currentTheme ~= "Christmas" then return end
+    stopSnow()
+    task.spawn(function()
+        while currentTheme == "Christmas" and snowEnabled and screenGui.Parent do
+            pcall(function()
+                local snow = Instance.new("Frame")
+                snow.Size = UDim2.new(0, math.random(3,7), 0, math.random(3,7)); snow.BackgroundColor3 = Color3.new(1,1,1)
+                snow.BackgroundTransparency = math.random(10,40)/100; snow.BorderSizePixel = 0
+                snow.Position = UDim2.new(math.random(), 0, -0.05, 0); snow.ZIndex = 100; snow.Parent = screenGui
+                Instance.new("UICorner", snow).CornerRadius = UDim.new(1,0); table.insert(snowObjects, snow)
+                local dur = math.random(6,12); local drift = math.random(-100,100)/1000
+                TweenService:Create(snow, TweenInfo.new(dur, Enum.EasingStyle.Linear), {Position = UDim2.new(snow.Position.X.Scale + drift, 0, 1.05, 0)}):Play()
+                task.delay(dur, function() if snow and snow.Parent then snow:Destroy() end end)
+                task.wait(math.random(1,3)/10)
+            end)
+        end
+    end)
+end
+local function stopFog() TweenService:Create(Lighting, TweenInfo.new(0.5), {FogEnd = origFogEnd, FogStart = origFogStart, FogColor = origFogColor, Ambient = origAmbient}):Play() end
+local function startFog()
+    if not fogEnabled or currentTheme ~= "Christmas" then return end
+    TweenService:Create(Lighting, TweenInfo.new(0.5), {FogEnd = 120, FogStart = 0, FogColor = Color3.fromRGB(255,255,255), Ambient = Color3.fromRGB(200,210,230)}):Play()
+end
+local function buildChristmasDecor()
+    clearDecor()
+    if not decorEnabled then return end
+    local garland = Instance.new("Frame"); garland.Size = UDim2.new(1,0,0,40); garland.Position = UDim2.new(0,0,0,0)
+    garland.BackgroundTransparency = 1; garland.ZIndex = 90; garland.Parent = screenGui; table.insert(decorObjects, garland)
+    for i = 1, 18 do
+        local bulb = Instance.new("Frame"); bulb.Size = UDim2.new(0, 8, 0, 12)
+        bulb.Position = UDim2.new((i-1)/18, 0, 0, 30 + math.sin(i*1.5)*6)
+        bulb.BackgroundColor3 = (i % 3 == 0) and Color3.new(1,1,1) or Color3.fromRGB(255,220,100)
+        bulb.BorderSizePixel = 0; bulb.ZIndex = 91; bulb.Parent = garland
+        Instance.new("UICorner", bulb).CornerRadius = UDim.new(1,0); table.insert(decorObjects, bulb)
+    end
+end
+local function startChristmasEffects() stopMusic(); stopSnow(); stopFog(); clearDecor(); startMusic(); startSnow(); startFog(); buildChristmasDecor() end
+local function stopChristmasEffects() stopMusic(); stopSnow(); stopFog(); clearDecor() end
+
+local function buildOrangeDecor()
+    clearDecor()
+    if not decorEnabled or currentTheme ~= "Orange" then return end
+    local PEEL = Color3.fromRGB(255, 175, 40)
+    local LEAF = Color3.fromRGB(70, 190, 70)
+
+    local spots = {
+        UDim2.new(0, -14, 0, -14), UDim2.new(1, -18, 0, -14),
+        UDim2.new(0, -14, 1, -18), UDim2.new(1, -18, 1, -18),
+        UDim2.new(0.5, -10, 0, -16)
+    }
+    for i, pos in ipairs(spots) do
+        local sz = (i == 5) and 20 or 26
+        local o = Instance.new("Frame")
+        o.Size = UDim2.new(0, sz, 0, sz); o.Position = pos
+        o.BackgroundColor3 = (i % 2 == 0) and PEEL or COLOR_ORANGE
+        o.BorderSizePixel = 0; o.ZIndex = 60; o.Parent = mainFrame
+        Instance.new("UICorner", o).CornerRadius = UDim.new(1, 0)
+        local leaf = Instance.new("Frame")
+        leaf.Size = UDim2.new(0, sz * 0.42, 0, sz * 0.22); leaf.Position = UDim2.new(0.3, 0, -0.12, 0)
+        leaf.BackgroundColor3 = LEAF; leaf.BorderSizePixel = 0; leaf.ZIndex = 61; leaf.Parent = o
+        Instance.new("UICorner", leaf).CornerRadius = UDim.new(1, 0)
+        TweenService:Create(o, TweenInfo.new(1.8 + i * 0.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = (i % 2 == 0) and 12 or -12}):Play()
+        table.insert(decorObjects, o)
+    end
+end
+local stopSpeakerEffects
+local stopCameraEffects
+local function startOrangeEffects()
+    stopChristmasEffects(); stopSpeakerEffects(); stopCameraEffects()
+    TweenService:Create(Lighting, TweenInfo.new(0.5), {FogEnd = 300, FogStart = 50, FogColor = Color3.fromRGB(255, 190, 110), Ambient = Color3.fromRGB(80, 50, 20)}):Play()
+    buildOrangeDecor()
+end
+local function stopOrangeEffects() stopFog(); clearDecor() end
+
+local function makeSpeaker(parent, pos, sz, idx)
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(0, sz, 0, sz * 1.15); box.Position = pos
+    box.BackgroundColor3 = Color3.fromRGB(30, 5, 10); box.BorderSizePixel = 0
+    box.ZIndex = 92; box.Parent = parent
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 3)
+    local rim = Instance.new("UIStroke", box); rim.Color = COLOR_RED; rim.Thickness = 1.5
+    local woofer = Instance.new("Frame")
+    woofer.Size = UDim2.new(0.68, 0, 0.58, 0); woofer.Position = UDim2.new(0.16, 0, 0.2, 0)
+    woofer.BackgroundColor3 = Color3.fromRGB(150, 10, 20); woofer.BorderSizePixel = 0
+    woofer.ZIndex = 93; woofer.Parent = box
+    Instance.new("UICorner", woofer).CornerRadius = UDim.new(1, 0)
+    local cone = Instance.new("Frame")
+    cone.Size = UDim2.new(0.42, 0, 0.34, 0); cone.Position = UDim2.new(0.14, 0, 0.16, 0)
+    cone.BackgroundColor3 = Color3.fromRGB(20, 5, 8); cone.BorderSizePixel = 0
+    cone.ZIndex = 94; cone.Parent = woofer
+    Instance.new("UICorner", cone).CornerRadius = UDim.new(1, 0)
+    TweenService:Create(woofer, TweenInfo.new(0.7 + idx * 0.07, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Size = UDim2.new(0.76, 0, 0.64, 0)}):Play()
+    return box
+end
+local function buildSpeakerDecor()
+    clearDecor()
+    if not decorEnabled or currentTheme ~= "Speaker Armada" then return end
+    local spots = {
+        UDim2.new(0, -18, 0, -18), UDim2.new(1, -16, 0, -18),
+        UDim2.new(0, -18, 1, -24), UDim2.new(1, -16, 1, -24)
+    }
+    for i, pos in ipairs(spots) do
+        local box = makeSpeaker(mainFrame, pos, 34, i + 10)
+        local wave = Instance.new("Frame")
+        wave.Size = UDim2.new(0, 34, 0, 34); wave.Position = UDim2.new(0, 0, 0, 0)
+        wave.BackgroundTransparency = 1; wave.ZIndex = 89; wave.Parent = box
+        Instance.new("UICorner", wave).CornerRadius = UDim.new(1, 0)
+        local wstroke = Instance.new("UIStroke", wave); wstroke.Color = COLOR_RED; wstroke.Thickness = 2
+        TweenService:Create(wave, TweenInfo.new(1.2 + i * 0.15, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, -1, true), {Size = UDim2.new(0, 62, 0, 62), Position = UDim2.new(0, -14, 0, -14)}):Play()
+        table.insert(decorObjects, box)
+    end
+end
+local function startSpeakerEffects()
+    stopChristmasEffects(); stopOrangeEffects(); stopCameraEffects()
+    TweenService:Create(Lighting, TweenInfo.new(0.5), {FogEnd = 250, FogStart = 30, FogColor = Color3.fromRGB(180, 15, 30), Ambient = Color3.fromRGB(75, 10, 18)}):Play()
+    buildSpeakerDecor()
+end
+stopSpeakerEffects = function() stopFog(); clearDecor() end
+
+local function makeCameraUnit(parent, pos, sz, idx)
+    local head = Instance.new("Frame")
+    head.Size = UDim2.new(0, sz, 0, sz * 0.82); head.Position = pos
+    head.BackgroundColor3 = Color3.fromRGB(35, 70, 115); head.BorderSizePixel = 0
+    head.ZIndex = 92; head.Parent = parent
+    Instance.new("UICorner", head).CornerRadius = UDim.new(0, 4)
+    local rim = Instance.new("UIStroke", head); rim.Color = COLOR_BLUE; rim.Thickness = 1.5
+    local lens = Instance.new("Frame")
+    lens.Size = UDim2.new(0, sz * 0.52, 0, sz * 0.52); lens.Position = UDim2.new(0.24, 0, 0.15, 0)
+    lens.BackgroundColor3 = COLOR_CYAN; lens.BorderSizePixel = 0
+    lens.ZIndex = 93; lens.Parent = head
+    Instance.new("UICorner", lens).CornerRadius = UDim.new(1, 0)
+    local pupil = Instance.new("Frame")
+    pupil.Size = UDim2.new(0.44, 0, 0.44, 0); pupil.Position = UDim2.new(0.28, 0, 0.28, 0)
+    pupil.BackgroundColor3 = Color3.fromRGB(8, 20, 40); pupil.BorderSizePixel = 0
+    pupil.ZIndex = 94; pupil.Parent = lens
+    Instance.new("UICorner", pupil).CornerRadius = UDim.new(1, 0)
+    local glint = Instance.new("Frame")
+    glint.Size = UDim2.new(0.18, 0, 0.18, 0); glint.Position = UDim2.new(0.18, 0, 0.18, 0)
+    glint.BackgroundColor3 = Color3.new(1,1,1); glint.BackgroundTransparency = 0.25
+    glint.BorderSizePixel = 0; glint.ZIndex = 95; glint.Parent = lens
+    Instance.new("UICorner", glint).CornerRadius = UDim.new(1, 0)
+    TweenService:Create(lens, TweenInfo.new(0.9 + idx * 0.08, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Size = UDim2.new(0, sz * 0.62, 0, sz * 0.62)}):Play()
+    return head
+end
+local function buildCameraDecor()
+    clearDecor()
+    if not decorEnabled or currentTheme ~= "Camera Armada 3.0" then return end
+    local spots = {
+        UDim2.new(0, -18, 0, -16), UDim2.new(1, -18, 0, -16),
+        UDim2.new(0, -18, 1, -22), UDim2.new(1, -18, 1, -22)
+    }
+    for i, pos in ipairs(spots) do
+        local unit = makeCameraUnit(mainFrame, pos, 36, i + 10)
+        local scan = Instance.new("Frame")
+        scan.Size = UDim2.new(0, 36, 0, 36); scan.Position = UDim2.new(0, 0, 0, 0)
+        scan.BackgroundTransparency = 1; scan.ZIndex = 89; scan.Parent = unit
+        Instance.new("UICorner", scan).CornerRadius = UDim.new(1, 0)
+        local sstroke = Instance.new("UIStroke", scan); sstroke.Color = COLOR_CYAN; sstroke.Thickness = 2
+        TweenService:Create(scan, TweenInfo.new(1.3 + i * 0.15, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, -1, true), {Size = UDim2.new(0, 68, 0, 68), Position = UDim2.new(0, -16, 0, -16)}):Play()
+        table.insert(decorObjects, unit)
+    end
+end
+local function startCameraEffects()
+    stopChristmasEffects(); stopOrangeEffects(); stopSpeakerEffects()
+    TweenService:Create(Lighting, TweenInfo.new(0.5), {FogEnd = 260, FogStart = 40, FogColor = Color3.fromRGB(70, 150, 255), Ambient = Color3.fromRGB(25, 55, 100)}):Play()
+    buildCameraDecor()
+end
+stopCameraEffects = function() stopFog(); clearDecor() end
+
+local function applyTheme(themeName)
+    currentTheme = themeName
+    if themeName == "Christmas" then
+        TweenService:Create(side, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(240,245,255)}):Play()
+        TweenService:Create(cont, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(250,250,255)}):Play()
+        TweenService:Create(mainFrame, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(230,235,245)}):Play()
+        TweenService:Create(t, TweenInfo.new(0.4), {TextColor3 = Color3.fromRGB(180,0,0)}):Play()
+        TweenService:Create(st, TweenInfo.new(0.4), {TextColor3 = Color3.fromRGB(180,0,0)}):Play()
+        TweenService:Create(stroke, TweenInfo.new(0.4), {Color = Color3.fromRGB(200,0,0)}):Play()
+        xmasSettingsArrow.TextColor3 = Color3.new(0,0,0)
+        startChristmasEffects()
+    elseif themeName == "Orange" then
+        TweenService:Create(side, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(45,22,5)}):Play()
+        TweenService:Create(cont, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(55,28,8)}):Play()
+        TweenService:Create(mainFrame, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(35,18,5)}):Play()
+        TweenService:Create(t, TweenInfo.new(0.4), {TextColor3 = Color3.fromRGB(255,200,100)}):Play()
+        TweenService:Create(st, TweenInfo.new(0.4), {TextColor3 = Color3.fromRGB(255,160,60)}):Play()
+        TweenService:Create(stroke, TweenInfo.new(0.4), {Color = COLOR_ORANGE}):Play()
+        xmasSettingsArrow.TextColor3 = Color3.new(1,1,1)
+        startOrangeEffects()
+    elseif themeName == "Speaker Armada" then
+        TweenService:Create(side, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(40, 5, 10)}):Play()
+        TweenService:Create(cont, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(55, 8, 14)}):Play()
+        TweenService:Create(mainFrame, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(28, 4, 8)}):Play()
+        TweenService:Create(t, TweenInfo.new(0.4), {TextColor3 = Color3.fromRGB(255, 70, 70)}):Play()
+        TweenService:Create(st, TweenInfo.new(0.4), {TextColor3 = Color3.fromRGB(255, 120, 120)}):Play()
+        TweenService:Create(stroke, TweenInfo.new(0.4), {Color = COLOR_RED}):Play()
+        xmasSettingsArrow.TextColor3 = Color3.new(1,1,1)
+        startSpeakerEffects()
+    elseif themeName == "Camera Armada 3.0" then
+        TweenService:Create(side, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(8, 22, 40)}):Play()
+        TweenService:Create(cont, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(12, 32, 55)}):Play()
+        TweenService:Create(mainFrame, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(6, 16, 30)}):Play()
+        TweenService:Create(t, TweenInfo.new(0.4), {TextColor3 = COLOR_CYAN}):Play()
+        TweenService:Create(st, TweenInfo.new(0.4), {TextColor3 = Color3.fromRGB(110, 200, 255)}):Play()
+        TweenService:Create(stroke, TweenInfo.new(0.4), {Color = COLOR_BLUE}):Play()
+        xmasSettingsArrow.TextColor3 = Color3.new(1,1,1)
+        startCameraEffects()
+    elseif themeName == "Light" then
+        TweenService:Create(side, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(235,240,245)}):Play()
+        TweenService:Create(cont, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(248,250,252)}):Play()
+        TweenService:Create(mainFrame, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(230,235,240)}):Play()
+        TweenService:Create(t, TweenInfo.new(0.4), {TextColor3 = Color3.fromRGB(30,40,55)}):Play()
+        TweenService:Create(st, TweenInfo.new(0.4), {TextColor3 = Color3.fromRGB(90,110,130)}):Play()
+        TweenService:Create(stroke, TweenInfo.new(0.4), {Color = Color3.fromRGB(160,175,190)}):Play()
+        xmasSettingsArrow.TextColor3 = Color3.new(0,0,0)
+        stopChristmasEffects(); stopOrangeEffects(); stopSpeakerEffects(); stopCameraEffects()
+    elseif themeName == "Beige" then
+        TweenService:Create(side, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(232,218,192)}):Play()
+        TweenService:Create(cont, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(245,236,216)}):Play()
+        TweenService:Create(mainFrame, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(222,205,175)}):Play()
+        TweenService:Create(t, TweenInfo.new(0.4), {TextColor3 = Color3.fromRGB(105,72,40)}):Play()
+        TweenService:Create(st, TweenInfo.new(0.4), {TextColor3 = Color3.fromRGB(150,110,70)}):Play()
+        TweenService:Create(stroke, TweenInfo.new(0.4), {Color = Color3.fromRGB(180,140,95)}):Play()
+        xmasSettingsArrow.TextColor3 = Color3.fromRGB(90,60,30)
+        stopChristmasEffects(); stopOrangeEffects(); stopSpeakerEffects(); stopCameraEffects()
+    else
+        TweenService:Create(side, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(5,10,5)}):Play()
+        TweenService:Create(cont, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(15,20,15)}):Play()
+        TweenService:Create(mainFrame, TweenInfo.new(0.4), {BackgroundColor3 = Color3.fromRGB(10,15,10)}):Play()
+        TweenService:Create(t, TweenInfo.new(0.4), {TextColor3 = COLOR_TEXT}):Play()
+        TweenService:Create(st, TweenInfo.new(0.4), {TextColor3 = Color3.fromRGB(100,200,100)}):Play()
+        TweenService:Create(stroke, TweenInfo.new(0.4), {Color = COLOR_NEON_GREEN}):Play()
+        xmasSettingsArrow.TextColor3 = Color3.new(1,1,1)
+        stopChristmasEffects(); stopOrangeEffects(); stopSpeakerEffects(); stopCameraEffects()
+    end
+end
+
+themeStandardBtn.MouseButton1Click:Connect(function() playClick(); if currentTheme ~= "Standard" then applyTheme("Standard") end end)
+themeXmasBtn.MouseButton1Click:Connect(function() playClick(); if currentTheme ~= "Christmas" then applyTheme("Christmas") end end)
+themeOrangeBtn.MouseButton1Click:Connect(function() playClick(); if currentTheme ~= "Orange" then applyTheme("Orange") end end)
+themeSpeakerBtn.MouseButton1Click:Connect(function() playClick(); if currentTheme ~= "Speaker Armada" then applyTheme("Speaker Armada") end end)
+themeCameraBtn.MouseButton1Click:Connect(function() playClick(); if currentTheme ~= "Camera Armada 3.0" then applyTheme("Camera Armada 3.0") end end)
+themeLightBtn.MouseButton1Click:Connect(function() playClick(); if currentTheme ~= "Light" then applyTheme("Light") end end)
+themeBeigeBtn.MouseButton1Click:Connect(function() playClick(); if currentTheme ~= "Beige" then applyTheme("Beige") end end)
+
+local xmasOpen = false
+xmasSettingsArrow.MouseButton1Click:Connect(function()
+    playClick(); xmasOpen = not xmasOpen
+    if xmasOpen then xmasSettingsFrame.Visible = true; xmasSettingsFrame.Size = UDim2.new(1,-40,0,160); xmasSettingsArrow.Text = "▲"
+    else xmasSettingsFrame.Visible = false; xmasSettingsFrame.Size = UDim2.new(1,-40,0,0); xmasSettingsArrow.Text = "▼" end
+end)
+
+musicToggle.MouseButton1Click:Connect(function()
+    playClick(); musicEnabled = not musicEnabled
+    musicInd.BackgroundColor3 = musicEnabled and COLOR_NEON_GREEN or Color3.fromRGB(60,60,60)
+    if musicEnabled then startMusic() else stopMusic() end
+end)
+snowToggle.MouseButton1Click:Connect(function()
+    playClick(); snowEnabled = not snowEnabled
+    snowInd.BackgroundColor3 = snowEnabled and COLOR_NEON_GREEN or Color3.fromRGB(60,60,60)
+    if snowEnabled then startSnow() else stopSnow() end
+end)
+fogToggle.MouseButton1Click:Connect(function()
+    playClick(); fogEnabled = not fogEnabled
+    fogInd.BackgroundColor3 = fogEnabled and COLOR_NEON_GREEN or Color3.fromRGB(60,60,60)
+    if fogEnabled then startFog() else stopFog() end
+end)
+decorToggle.MouseButton1Click:Connect(function()
+    playClick(); decorEnabled = not decorEnabled
+    decorInd.BackgroundColor3 = decorEnabled and COLOR_NEON_GREEN or Color3.fromRGB(60,60,60)
+    if decorEnabled then
+        if currentTheme == "Orange" then buildOrangeDecor()
+        elseif currentTheme == "Speaker Armada" then buildSpeakerDecor()
+        elseif currentTheme == "Camera Armada 3.0" then buildCameraDecor()
+        elseif currentTheme == "Christmas" then buildChristmasDecor()
+        else clearDecor() end
+    else clearDecor() end
+end)
+
+-- ===== БЛОК 22: СОХРАНЕНИЯ =====
+local function safeCall(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then warn("[ZL HUB] Saves error:", err) end
+    return ok, err
+end
+local INDEX_FILE = SAVE_FOLDER .. "/index.json"
+local function ensureFolder()
+    if not hasFileAPI then return false end
+    return pcall(function() if not isfolder(SAVE_FOLDER) then makefolder(SAVE_FOLDER) end end)
+end
+local function readIndex()
+    if not hasFileAPI then return {} end
+    local ok, content = pcall(readfile, INDEX_FILE)
+    if not ok or not content or content == "" then return {} end
+    local ok2, data = pcall(function() return HttpService:JSONDecode(content) end)
+    if not ok2 or type(data) ~= "table" then return {} end
+    return data
+end
+local function writeIndex(tbl)
+    if not hasFileAPI then return end
+    local ok, json = pcall(function() return HttpService:JSONEncode(tbl) end)
+    if ok and json then safeCall(writefile, INDEX_FILE, json) end
+end
+local function fileExists(path)
+    if not hasFileAPI then return false end
+    local ok, content = pcall(readfile, path)
+    return ok and content ~= nil and content ~= ""
+end
+
+local refreshSavesList
+local loadSave
+refreshSavesList = function()
+    if not savesListFrame then return end
+    for _, child in ipairs(savesListFrame:GetChildren()) do if child:IsA("Frame") then child:Destroy() end end
+    if not hasFileAPI then
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1,0,0,40); lbl.BackgroundTransparency = 1
+        lbl.Text = "File API недоступен"; lbl.TextColor3 = COLOR_RED; lbl.Parent = savesListFrame
+        return
+    end
+    ensureFolder()
+    local index = readIndex()
+    local cleaned = {}
+    for _, name in ipairs(index) do
+        if fileExists(SAVE_FOLDER .. "/" .. name .. ".json") then table.insert(cleaned, name) end
+    end
+    if #cleaned ~= #index then writeIndex(cleaned) end
+    local count = 0
+    for _, name in ipairs(cleaned) do
+        count = count + 1
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1,0,0,35); row.BackgroundColor3 = Color3.fromRGB(20,40,50); row.Parent = savesListFrame
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0,4)
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1,-130,1,0); lbl.Position = UDim2.new(0,10,0,0); lbl.BackgroundTransparency = 1
+        lbl.Text = name; lbl.TextColor3 = Color3.fromRGB(0,255,200); lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
+
+        local loadBtn = Instance.new("TextButton")
+        loadBtn.Size = UDim2.new(0,55,0,25); loadBtn.Position = UDim2.new(1,-120,0.5,-12)
+        loadBtn.BackgroundColor3 = Color3.fromRGB(0,180,140); loadBtn.Text = "LOAD"; loadBtn.Parent = row
+        Instance.new("UICorner", loadBtn).CornerRadius = UDim.new(0,4)
+
+        local delBtn = Instance.new("TextButton")
+        delBtn.Size = UDim2.new(0,55,0,25); delBtn.Position = UDim2.new(1,-60,0.5,-12)
+        delBtn.BackgroundColor3 = Color3.fromRGB(180,0,0); delBtn.Text = "DEL"; delBtn.Parent = row
+        Instance.new("UICorner", delBtn).CornerRadius = UDim.new(0,4)
+
+        loadBtn.MouseButton1Click:Connect(function() playClick(); safeCall(loadSave, name) end)
+        delBtn.MouseButton1Click:Connect(function()
+            playClick()
+            local confirm = Instance.new("Frame")
+            confirm.Size = UDim2.new(1,0,1,0); confirm.BackgroundColor3 = Color3.new(0,0,0)
+            confirm.BackgroundTransparency = 0.5; confirm.ZIndex = 300; confirm.Parent = screenGui
+            local box = Instance.new("Frame")
+            box.Size = UDim2.new(0,260,0,120); box.Position = UDim2.new(0.5,-130,0.5,-60)
+            box.BackgroundColor3 = Color3.fromRGB(20,40,50); box.ZIndex = 301; box.Parent = confirm
+            Instance.new("UICorner", box).CornerRadius = UDim.new(0,6)
+            local txt = Instance.new("TextLabel")
+            txt.Size = UDim2.new(1,-20,0,50); txt.Position = UDim2.new(0,10,0,15); txt.BackgroundTransparency = 1
+            txt.Text = "Удалить \"" .. name .. "\"?"; txt.TextColor3 = Color3.new(1,1,1); txt.TextWrapped = true; txt.Parent = box
+            local yes = Instance.new("TextButton")
+            yes.Size = UDim2.new(0,100,0,30); yes.Position = UDim2.new(0,15,1,-40); yes.BackgroundColor3 = Color3.fromRGB(180,0,0)
+            yes.Text = "Удалить"; yes.Parent = box
+            local no = Instance.new("TextButton")
+            no.Size = UDim2.new(0,100,0,30); no.Position = UDim2.new(1,-115,1,-40); no.BackgroundColor3 = Color3.fromRGB(60,60,60)
+            no.Text = "Отмена"; no.Parent = box
+            yes.MouseButton1Click:Connect(function()
+                safeCall(delfile, SAVE_FOLDER .. "/" .. name .. ".json")
+                local idx = readIndex(); local newIdx = {}
+                for _, n in ipairs(idx) do if n ~= name then table.insert(newIdx, n) end end
+                writeIndex(newIdx); confirm:Destroy(); task.wait(0.05); refreshSavesList()
+            end)
+            no.MouseButton1Click:Connect(function() confirm:Destroy() end)
+        end)
+    end
+    savesListFrame.CanvasSize = UDim2.new(0,0,0,count*40)
+end
+
+local saveCurrentSettings
+saveCurrentSettings = function(name)
+    if not hasFileAPI then return end
+    ensureFolder()
+    local data = {
+        theme = currentTheme, music = musicEnabled, snow = snowEnabled, fog = fogEnabled, decor = decorEnabled,
+        esp = espEnabled, target = targetEnabled, autoM1 = autoM1Enabled, titan = isEnabled,
+        gameMode = targetGameMode, autoMode = autoModeEnabled, autoReady = autoReadyEnabled, keys = {}
+    }
+    for keyName, cfg in pairs(keySettings) do
+        data.keys[keyName] = { enabled = cfg.enabled, priority = cfg.priority, delay = cfg.delay, hold = cfg.hold }
+    end
+    local ok, json = pcall(function() return HttpService:JSONEncode(data) end)
+    if ok and json then
+        safeCall(writefile, SAVE_FOLDER .. "/" .. name .. ".json", json)
+        local idx = readIndex(); local exists = false
+        for _, n in ipairs(idx) do if n == name then exists = true; break end end
+        if not exists then table.insert(idx, name); writeIndex(idx) end
+        task.wait(0.05); refreshSavesList()
+    end
+end
+
+loadSave = function(name)
+    if not hasFileAPI then return end
+    local ok, content = pcall(readfile, SAVE_FOLDER .. "/" .. name .. ".json")
+    if not ok or not content then return end
+    local ok2, data = pcall(function() return HttpService:JSONDecode(content) end)
+    if not ok2 or type(data) ~= "table" then return end
+
+    musicEnabled = data.music ~= false; snowEnabled = data.snow ~= false
+    fogEnabled = data.fog ~= false; decorEnabled = data.decor ~= false
+    if data.esp ~= nil then espEnabled = data.esp == true end
+    if data.target ~= nil then targetEnabled = data.target == true end
+    if data.autoM1 ~= nil then autoM1Enabled = data.autoM1 == true end
+    if data.titan ~= nil then isEnabled = data.titan == true end
+    if data.theme and data.theme ~= currentTheme then applyTheme(data.theme) end
+    if data.gameMode then
+        targetGameMode = data.gameMode
+        for k, btn in pairs(modeBtns) do
+            btn.BackgroundColor3 = (k == targetGameMode) and Color3.fromRGB(60,100,60) or Color3.fromRGB(30,30,45)
+        end
+    end
+    if data.autoMode ~= nil then autoModeEnabled = data.autoMode == true; autoModeInd.BackgroundColor3 = autoModeEnabled and COLOR_NEON_GREEN or Color3.fromRGB(60,60,60) end
+    if data.autoReady ~= nil then autoReadyEnabled = data.autoReady == true; autoReadyInd.BackgroundColor3 = autoReadyEnabled and COLOR_NEON_GREEN or Color3.fromRGB(60,60,60) end
+    musicInd.BackgroundColor3 = musicEnabled and COLOR_NEON_GREEN or Color3.fromRGB(60,60,60)
+    snowInd.BackgroundColor3 = snowEnabled and COLOR_NEON_GREEN or Color3.fromRGB(60,60,60)
+    fogInd.BackgroundColor3 = fogEnabled and COLOR_NEON_GREEN or Color3.fromRGB(60,60,60)
+    decorInd.BackgroundColor3 = decorEnabled and COLOR_NEON_GREEN or Color3.fromRGB(60,60,60)
+
+    if type(data.keys) == "table" then
+        for keyName, cfg in pairs(data.keys) do
+            if keySettings[keyName] then
+                keySettings[keyName].enabled = cfg.enabled == true
+                keySettings[keyName].priority = tonumber(cfg.priority) or 1
+                keySettings[keyName].delay = tonumber(cfg.delay) or 1.0
+                keySettings[keyName].hold = tonumber(cfg.hold) or 0.1
+            end
+        end
+    end
+    for keyName, kcfg in pairs(keySettings) do
+        local ui = keyToggleBtns[keyName]
+        if ui then
+            ui.btn.BackgroundColor3 = kcfg.enabled and COLOR_BLUE or Color3.fromRGB(40,40,40)
+            ui.ind.BackgroundColor3 = kcfg.enabled and COLOR_BLUE or Color3.fromRGB(60,60,60)
+        end
+    end
+
+    espToggle.BackgroundColor3 = espEnabled and COLOR_RED or COLOR_DARK
+    espToggle.TextColor3 = espEnabled and Color3.new(1,1,1) or COLOR_TEXT
+    espInd.BackgroundColor3 = espEnabled and COLOR_RED or Color3.fromRGB(40,40,40)
+    targetToggle.BackgroundColor3 = targetEnabled and COLOR_RED or COLOR_DARK
+    targetToggle.TextColor3 = targetEnabled and Color3.new(1,1,1) or COLOR_TEXT
+    targetInd.BackgroundColor3 = targetEnabled and COLOR_RED or Color3.fromRGB(40,40,40)
+    autoM1Btn.BackgroundColor3 = autoM1Enabled and COLOR_BLUE or COLOR_DARK
+    autoM1Btn.TextColor3 = autoM1Enabled and Color3.new(1,1,1) or COLOR_TEXT
+    autoM1Ind.BackgroundColor3 = autoM1Enabled and COLOR_BLUE or Color3.fromRGB(40,40,40)
+    titanBtn.BackgroundColor3 = isEnabled and COLOR_NEON_GREEN or COLOR_DARK
+    titanBtn.TextColor3 = isEnabled and Color3.new(0,0,0) or COLOR_TEXT
+    ind.BackgroundColor3 = isEnabled and COLOR_NEON_GREEN or Color3.fromRGB(40,40,40)
+    if currentTheme == "Christmas" then startChristmasEffects()
+    elseif currentTheme == "Orange" then startOrangeEffects()
+    elseif currentTheme == "Speaker Armada" then startSpeakerEffects()
+    elseif currentTheme == "Camera Armada 3.0" then startCameraEffects() end
+end
+
+saveBtn.MouseButton1Click:Connect(function()
+    playClick()
+    local name = saveNameBox.Text:gsub("[^%w_%- ]", "")
+    if name ~= "" then safeCall(saveCurrentSettings, name); saveNameBox.Text = "" end
+end)
+
+-- ===== БЛОК 25: MODE ЛОГИКА =====
+local function normalizeName(s)
+    s = string.lower(s or ""); s = s:gsub("[^%w%s]", ""); s = s:gsub("%s+", " "); return s
+end
+local function isInLobby()
+    local pg = getPlayerGui()
+    local wg = pg and pg:FindFirstChild("WavesGui")
+    if wg and wg:FindFirstChild("Frame") then
+        local tl = wg.Frame:FindFirstChild("Timer")
+        if tl and tl.Text ~= "" and string.match(tl.Text, "%d") then return false end
+    end
+    local liv = workspace:FindFirstChild("Living")
+    if liv then
+        for _, m in ipairs(liv:GetChildren()) do
+            if getAliveHumanoid(m) then return false end
+        end
+    end
+    return true
+end
+local function clickGuiButton(btn)
+    if not btn then return end
+    local cx = btn.AbsolutePosition.X + btn.AbsoluteSize.X / 2
+    local cy = btn.AbsolutePosition.Y + btn.AbsoluteSize.Y / 2
+    VirtualInputManager:SendMouseButtonEvent(math.floor(cx), math.floor(cy), 0, true, game, 1)
+    task.wait(0.05)
+    VirtualInputManager:SendMouseButtonEvent(math.floor(cx), math.floor(cy), 0, false, game, 1)
+end
+local function isVisibleChain(obj)
+    while obj and obj:IsA("GuiObject") do
+        if not obj.Visible then return false end
+        obj = obj.Parent
+    end
+    return obj ~= nil
+end
+
+task.spawn(function()
+    while screenGui.Parent do
+        pcall(function()
+            task.wait(0.5)
+            local inLobby = isInLobby()
+            if inLobby and not wasInLobby then modeChosenForRound = false end
+            wasInLobby = inLobby
+            local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+            local function onScreen(obj)
+                if not vp then return true end
+                local cx = obj.AbsolutePosition.X + obj.AbsoluteSize.X / 2
+                local cy = obj.AbsolutePosition.Y + obj.AbsoluteSize.Y / 2
+                return cx >= 0 and cx <= vp.X and cy >= 0 and cy <= vp.Y
+            end
+
+            if autoModeEnabled and inLobby and not modeChosenForRound then
+                local now = tick()
+                if now - lastModeClick > 1.5 then
+                    local wanted = normalizeName(MODE_MAP[targetGameMode] or targetGameMode)
+                    local found = nil
+                    local pg = getPlayerGui()
+                    if pg then
+                        pcall(function()
+                            for _, obj in ipairs(pg:GetDescendants()) do
+                                if obj:IsA("ImageButton") and obj.AbsoluteSize.X > 0 and isVisibleChain(obj)
+                                    and normalizeName(obj.Name) == wanted and onScreen(obj) then
+                                    found = obj; break
+                                end
+                            end
+                        end)
+                    end
+                    if found then modeChosenForRound = true; lastModeClick = now; clickGuiButton(found) end
+                end
+            end
+
+            if autoReadyEnabled and inLobby then
+                local now = tick()
+                if now - lastReadyClick > 2.0 then
+                    local found = nil
+                    local pg = getPlayerGui()
+                    if pg then
+                        pcall(function()
+                            for _, obj in ipairs(pg:GetDescendants()) do
+                                if obj:IsA("TextButton") and obj.Name == "Button" and obj.AbsoluteSize.X > 0 and isVisibleChain(obj) then
+                                    local p = obj.Parent
+                                    if p and (p.Name == "Ready" or p.Name:find("Ready")) and onScreen(obj) then found = obj; break end
+                                end
+                            end
+                        end)
+                    end
+                    if found then lastReadyClick = now; clickGuiButton(found) end
+                end
+            end
+        end)
+    end
+end)
+
+autoModeToggle.MouseButton1Click:Connect(function()
+    playClick(); autoModeEnabled = not autoModeEnabled
+    autoModeInd.BackgroundColor3 = autoModeEnabled and COLOR_NEON_GREEN or Color3.fromRGB(60,60,60)
+end)
+autoReadyToggle.MouseButton1Click:Connect(function()
+    playClick(); autoReadyEnabled = not autoReadyEnabled
+    autoReadyInd.BackgroundColor3 = autoReadyEnabled and COLOR_NEON_GREEN or Color3.fromRGB(60,60,60)
+end)
+
+for key, b in pairs(modeBtns) do
+    b.MouseButton1Click:Connect(function()
+        playClick(); targetGameMode = key; modeChosenForRound = false
+        for k, btn in pairs(modeBtns) do
+            btn.BackgroundColor3 = (k == key) and Color3.fromRGB(60,100,60) or Color3.fromRGB(30,30,45)
+        end
+    end)
+end
+
+function resetAllThemeState()
+    stopMusic(); stopSnow(); stopFog(); stopOrangeEffects(); stopSpeakerEffects(); stopCameraEffects(); clearDecor()
+    musicEnabled = true; snowEnabled = true; fogEnabled = true; decorEnabled = true; currentTheme = "Standard"
+end
+
+safeCall(refreshSavesList)
+print("ZL HUB Loaded! (FULL + MODE + FIXED)")
